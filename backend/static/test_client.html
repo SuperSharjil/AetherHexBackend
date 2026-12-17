@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aether Hex — API Test Client</title>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #30363d;
+    --text: #c9d1d9; --text-dim: #8b949e;
+    --green: #3fb950; --red: #f85149; --blue: #58a6ff;
+    --yellow: #d2991d; --purple: #a371f7; --accent: #1f6feb;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: 'SF Mono','Fira Code','Consolas',monospace;
+    font-size: 13px; line-height: 1.5; height: 100vh; overflow: hidden;
+  }
+  .app { display:flex; height:100vh; }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: 300px; min-width: 300px; background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 12px; overflow-y: auto; flex-shrink: 0;
+    display:flex; flex-direction:column; gap: 8px;
+  }
+  .sidebar .section { margin-bottom: 4px; }
+  .sidebar .section h2 {
+    font-size: 11px; color: var(--blue); margin-bottom: 6px;
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+  .form-group { margin-bottom: 6px; }
+  .form-group label {
+    display: block; font-size: 10px; color: var(--text-dim);
+    margin-bottom: 2px; text-transform: uppercase;
+  }
+  input, select, button {
+    width: 100%; padding: 6px 10px;
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 4px;
+    font-family: inherit; font-size: 11px;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  button {
+    cursor: pointer; font-weight: 600; margin-top: 3px; border: none;
+    transition: opacity 0.1s;
+  }
+  button:hover { opacity: 0.85; }
+  .btn-primary { background: var(--accent); color: white; }
+  .btn-success { background: #238636; color: white; }
+  .btn-danger { background: #da3633; color: white; }
+  .btn-warning { background: var(--yellow); color: black; }
+  .btn-sm { padding: 3px 8px; font-size: 10px; margin-top: 0; }
+  .token-display {
+    background: var(--bg); padding: 6px 10px; border-radius: 4px;
+    font-size: 10px; color: var(--green); word-break: break-all;
+    margin-top: 6px; max-height: 40px; overflow-y: auto;
+  }
+  .flex-row { display:flex; gap:6px; }
+  .flex-row button { width: auto; flex:1; }
+
+  /* ── Right Panel ── */
+  .right-panel { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+
+  /* ── Map Container ── */
+  .map-container {
+    flex:1; position:relative; overflow:hidden;
+    background: #0a0e14; cursor: grab;
+  }
+  .map-container:active { cursor: grabbing; }
+  .map-container canvas { display:block; }
+
+  /* ── Tooltip ── */
+  .tooltip {
+    position: absolute; pointer-events: none;
+    background: rgba(22,27,34,0.96); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 16px;
+    font-size: 11px; line-height: 1.6;
+    display: none; z-index: 100; min-width: 220px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  }
+  .tooltip .tt-title {
+    font-size: 13px; font-weight: 700; margin-bottom: 6px;
+  }
+  .tooltip .tt-row { display:flex; justify-content:space-between; gap:12px; }
+  .tooltip .tt-label { color: var(--text-dim); }
+  .tooltip .tt-value { text-align:right; }
+  .tooltip .tt-red { color: var(--red); }
+  .tooltip .tt-blue { color: var(--blue); }
+  .tooltip .tt-green { color: var(--green); }
+  .tooltip .tt-yellow { color: var(--yellow); }
+  .tooltip .tt-purple { color: var(--purple); }
+
+  /* ── Log Area ── */
+  .log-area {
+    height: 180px; background: var(--surface);
+    border-top: 1px solid var(--border);
+    overflow-y: auto; padding: 8px 12px;
+    font-size: 11px; font-family: inherit;
+  }
+  .log-area .header-row {
+    display:flex; justify-content:space-between; align-items:center;
+    margin-bottom: 4px;
+  }
+  .log-area .header-row span { font-size: 10px; color: var(--text-dim); text-transform: uppercase; }
+  .response-line { padding: 1px 0; white-space: pre-wrap; word-break: break-all; }
+  .response-ok { color: var(--green); }
+  .response-err { color: var(--red); }
+  .response-info { color: var(--text-dim); }
+
+  /* ── Status Bar ── */
+  .status-bar {
+    padding: 6px 16px; background: var(--surface);
+    border-top: 1px solid var(--border);
+    display:flex; align-items:center; gap:10px;
+    font-size: 10px; color: var(--text-dim);
+  }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink:0; }
+  .status-dot.connected { background: var(--green); }
+  .status-dot.disconnected { background: var(--red); }
+  .game-info { display:flex; gap:16px; margin-left:12px; }
+  .game-info span { font-size: 10px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ═══════════ SIDEBAR ═══════════ -->
+  <div class="sidebar">
+    <div class="section">
+      <h2>⚙️ Server</h2>
+      <input id="baseUrl" value="http://localhost:8000" placeholder="http://localhost:8000">
+    </div>
+
+    <div class="section">
+      <h2>🔐 Auth</h2>
+      <input id="authUsername" placeholder="Username" style="margin-bottom:4px">
+      <input id="authEmail" placeholder="Email" style="margin-bottom:4px">
+      <input id="authPassword" type="password" placeholder="Password" style="margin-bottom:4px">
+      <div class="flex-row">
+        <button class="btn-primary" onclick="doSignup()">Sign Up</button>
+        <button class="btn-success" onclick="doLogin()">Log In</button>
+      </div>
+      <button class="btn-warning btn-sm" style="margin-top:4px" onclick="doGetMe()">GET /auth/me</button>
+      <div class="token-display" id="tokenDisplay">No token stored</div>
+    </div>
+
+    <div class="section">
+      <h2>🎮 Matchmaking</h2>
+      <button class="btn-primary" onclick="doJoinQueue()">Join Queue</button>
+      <button class="btn-danger btn-sm" style="margin-top:3px" onclick="doCancelQueue()">Cancel Queue</button>
+    </div>
+
+    <div class="section">
+      <h2>🗺️ Game</h2>
+      <button class="btn-success" onclick="doGetActive()">GET /game/active</button>
+      <input id="gameId" placeholder="Game UUID" style="margin-top:4px">
+      <button class="btn-primary" onclick="doGetGame()">GET /game/{id}</button>
+      <hr style="border-color:var(--border);margin:8px 0">
+      <select id="actionType" style="margin-bottom:4px">
+        <option value="MOVE">MOVE</option><option value="BUILD">BUILD</option>
+        <option value="PRODUCE">PRODUCE</option><option value="SACRIFICE">SACRIFICE</option>
+        <option value="END_TURN">END_TURN</option><option value="SURRENDER">SURRENDER</option>
+        <option value="EMOJI">EMOJI</option>
+      </select>
+      <input id="actionData" value='{"unit_type":"STRIKER","from":[0,10],"to":[0,8]}' style="margin-bottom:4px">
+      <div class="flex-row">
+        <button class="btn-primary" onclick="doSubmitAction()">Send</button>
+        <button class="btn-warning btn-sm" onclick="doUndo()">Undo</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>🔌 WebSocket</h2>
+      <input id="wsGameId" placeholder="Game UUID" style="margin-bottom:4px">
+      <div class="flex-row">
+        <button class="btn-success" onclick="doConnectWS()">Connect</button>
+        <button class="btn-danger btn-sm" onclick="doDisconnectWS()">Disconnect</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════ RIGHT PANEL ═══════════ -->
+  <div class="right-panel">
+    <!-- Map -->
+    <div class="map-container" id="mapContainer">
+      <canvas id="mapCanvas"></canvas>
+      <div class="tooltip" id="tooltip"></div>
+    </div>
+    <!-- Log -->
+    <div class="log-area" id="logArea">
+      <div class="header-row">
+        <span>📋 API Log</span>
+        <button class="btn-warning btn-sm" onclick="clearOutput()">Clear</button>
+      </div>
+      <div id="output">
+        <span class="response-info">Welcome! Log in, then join queue or GET /game/active.</span>
+        <span class="response-info">The hex map will render automatically when game data loads.</span>
+      </div>
+    </div>
+    <!-- Status -->
+    <div class="status-bar">
+      <div class="status-dot disconnected" id="wsDot"></div>
+      <span id="wsStatus">WS: Off</span>
+      <div class="game-info">
+        <span id="giTurn">Turn: —</span>
+        <span id="giPlayer">Active: —</span>
+        <span id="giColor">You: —</span>
+        <span id="giRes">Res: —</span>
+      </div>
+      <span style="margin-left:auto" id="hoverInfo"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+const $ = id => document.getElementById(id);
+let jwt = localStorage.getItem('aetherhex_jwt') || '';
+let ws = null;
+let gameState = null;    // raw API response
+let hexMap = {};         // parsed hexes keyed by "x,y"
+let playerColor = null;  // "RED" or "BLUE"
+
+// ═══════════════════════════════════════════
+// CANVAS / MAP SETUP
+// ═══════════════════════════════════════════
+const canvas = $('mapCanvas');
+const ctx = canvas.getContext('2d');
+const container = $('mapContainer');
+const tooltip = $('tooltip');
+
+let HEX_SIZE = 22;
+const SQRT3 = Math.sqrt(3);
+
+// Pan state
+let panX = 0, panY = 0;
+let isDragging = false;
+let dragStartX = 0, dragStartY = 0;
+let dragPanStartX = 0, dragPanStartY = 0;
+
+// Biome fill colors
+const BIOME_COLORS = {
+  PLAIN:     '#7ec850',
+  FOREST:    '#1a6b1a',
+  MOUNTAIN:  '#6b6b6b',
+  DESERT:    '#d4a44a',
+  CRYSTAL:   '#00e5ff',
+  WATER:     '#1a56b0',
+  UNKNOWN:   '#1a1a2e',
+};
+const BIOME_STROKE = {
+  PLAIN:     '#5a9a30',
+  FOREST:    '#0d4d0d',
+  MOUNTAIN:  '#4a4a4a',
+  DESERT:    '#a07830',
+  CRYSTAL:   '#009faf',
+  WATER:     '#0e3d80',
+  UNKNOWN:   '#252540',
+};
+
+// Convert double coord to pixel
+function hexToPixel(x, y) {
+  return {
+    px: HEX_SIZE * 1.5 * x + panX + container.clientWidth/2,
+    py: HEX_SIZE * SQRT3/2 * y + panY + container.clientHeight/2,
+  };
+}
+
+// Convert pixel to double coord (approximate for hover detection)
+function pixelToHex(px, py) {
+  const rx = (px - panX - container.clientWidth/2) / (HEX_SIZE * 1.5);
+  const ry = (py - panY - container.clientHeight/2) / (HEX_SIZE * SQRT3/2);
+  // Snap to nearest double coord with same parity
+  let x = Math.round(rx);
+  let y = Math.round(ry);
+  if ((x & 1) !== (y & 1)) {
+    // Try adjusting y first
+    const yUp = y + 1, yDown = y - 1;
+    const dUp = Math.abs(ry - yUp), dDown = Math.abs(ry - yDown);
+    if (dUp < dDown) y = yUp; else y = yDown;
+    if ((x & 1) !== (y & 1)) {
+      const xUp = x + 1, xDown = x - 1;
+      const dxUp = Math.abs(rx - xUp), dxDown = Math.abs(rx - xDown);
+      if (dxUp < dxDown) x = xUp; else x = xDown;
+    }
+  }
+  return { x, y };
+}
+
+// Flat-top hex vertex at angle i (0..5)
+function hexVertex(cx, cy, i) {
+  const angle = Math.PI/180 * (30 + 60 * i);
+  return {
+    x: cx + HEX_SIZE * Math.cos(angle),
+    y: cy + HEX_SIZE * Math.sin(angle),
+  };
+}
+
+// ═══════════════════════════════════════════
+// MAP RENDERING
+// ═══════════════════════════════════════════
+function renderMap() {
+  const w = container.clientWidth;
+  const h = container.clientHeight;
+  canvas.width = w;
+  canvas.height = h;
+  ctx.clearRect(0, 0, w, h);
+
+  if (!hexMap || Object.keys(hexMap).length === 0) {
+    ctx.fillStyle = '#8b949e';
+    ctx.font = '16px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('No map data — log in and GET /game/active', w/2, h/2);
+    return;
+  }
+
+  // First pass: draw all hexes
+  const drawnHexes = [];
+  for (const [key, hex] of Object.entries(hexMap)) {
+    const x = parseInt(hex.x);
+    const y = parseInt(hex.y);
+    const { px, py } = hexToPixel(x, y);
+
+    // Skip if off screen (with padding)
+    if (px < -HEX_SIZE*3 || px > w + HEX_SIZE*3 || py < -HEX_SIZE*3 || py > h + HEX_SIZE*3) continue;
+
+    const biome = hex.biome || 'UNKNOWN';
+    const fillColor = BIOME_COLORS[biome] || BIOME_COLORS.UNKNOWN;
+    const strokeColor = BIOME_STROKE[biome] || BIOME_STROKE.UNKNOWN;
+
+    // Draw hex
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const v = hexVertex(px, py, i);
+      if (i === 0) ctx.moveTo(v.x, v.y);
+      else ctx.lineTo(v.x, v.y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Ownership border
+    const owner = hex.ownership;
+    if (owner === 'RED' || owner === 'BLUE') {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const v = hexVertex(px, py, i);
+        if (i === 0) ctx.moveTo(v.x, v.y);
+        else ctx.lineTo(v.x, v.y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = owner === 'RED' ? '#f85149' : '#58a6ff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    // Special tile markers
+    if (hex.tile_type === 'AETHER_WELL') {
+      // Glow circle
+      ctx.beginPath();
+      ctx.arc(px, py, HEX_SIZE * 0.45, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,215,0,0.25)';
+      ctx.fill();
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Star
+      ctx.fillStyle = '#ffd700';
+      ctx.font = `${HEX_SIZE*1.2}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('✦', px, py);
+    } else if (hex.tile_type === 'TOWNHALL') {
+      ctx.fillStyle = owner === 'RED' ? '#ff4444' : '#4488ff';
+      ctx.font = `${HEX_SIZE*1.1}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🏰', px, py);
+    }
+
+    // Building count dots
+    const bldCount = (hex.buildings || []).filter(b => b !== null).length;
+    if (bldCount > 0) {
+      for (let i = 0; i < bldCount; i++) {
+        const bx = px - 6 + i * 8;
+        const by = py + HEX_SIZE * 0.55;
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      }
+    }
+
+    // Unit count indicator
+    const units = hex.units || [];
+    if (units.length > 0) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(units.length, px, py - HEX_SIZE * 0.15);
+    }
+
+    drawnHexes.push({ key, x, y, px, py, hex });
+  }
+
+  // Store for hit-testing
+  canvas._drawnHexes = drawnHexes;
+}
+
+// ═══════════════════════════════════════════
+// HOVER / TOOLTIP
+// ═══════════════════════════════════════════
+let hoveredHex = null;
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  // Handle dragging
+  if (isDragging) {
+    panX = dragPanStartX + (mx - dragStartX);
+    panY = dragPanStartY + (my - dragStartY);
+    renderMap();
+    return;
+  }
+
+  // Hit test drawn hexes
+  const { x, y } = pixelToHex(mx, my);
+  let found = null;
+  if (canvas._drawnHexes) {
+    found = canvas._drawnHexes.find(h => h.x === x && h.y === y);
+  }
+
+  if (found && found.hex) {
+    hoveredHex = found;
+    showTooltip(e.clientX + 18, e.clientY + 18, found.hex);
+  } else {
+    hoveredHex = null;
+    tooltip.style.display = 'none';
+    $('hoverInfo').textContent = '';
+  }
+});
+
+canvas.addEventListener('mouseleave', () => {
+  hoveredHex = null;
+  tooltip.style.display = 'none';
+  $('hoverInfo').textContent = '';
+  isDragging = false;
+});
+
+// Pan: drag
+canvas.addEventListener('mousedown', (e) => {
+  isDragging = true;
+  dragStartX = e.clientX - canvas.getBoundingClientRect().left;
+  dragStartY = e.clientY - canvas.getBoundingClientRect().top;
+  dragPanStartX = panX;
+  dragPanStartY = panY;
+});
+
+window.addEventListener('mouseup', () => { isDragging = false; });
+
+// Zoom with scroll wheel
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const oldSize = HEX_SIZE;
+  HEX_SIZE = Math.max(8, Math.min(55, HEX_SIZE * (e.deltaY > 0 ? 0.92 : 1.08)));
+  // Adjust pan to zoom toward cursor
+  if (HEX_SIZE !== oldSize) {
+    const ratio = HEX_SIZE / oldSize;
+    const mx = e.clientX - canvas.getBoundingClientRect().left;
+    const my = e.clientY - canvas.getBoundingClientRect().top;
+    panX = mx - ratio * (mx - panX);
+    panY = my - ratio * (my - panY);
+  }
+  renderMap();
+}, { passive: false });
+
+function showTooltip(sx, sy, hex) {
+  const biome = hex.biome || '?';
+  const owner = hex.ownership || 'NEUTRAL';
+  const tileType = hex.tile_type || 'NORMAL';
+  const inf = (hex.influence || 0).toFixed(2);
+  const buildings = (hex.buildings || []).filter(b => b !== null);
+  const units = hex.units || [];
+  const visible = hex.visible !== false;
+
+  const ownerColor = owner === 'RED' ? 'tt-red' : owner === 'BLUE' ? 'tt-blue' : '';
+  const biomeColor = BIOME_COLORS[biome] || '#888';
+
+  let unitsHtml = '';
+  if (units.length > 0) {
+    unitsHtml = units.map(u =>
+      `<div class="tt-row"><span class="tt-label">  ${u.type}</span><span>HP:${u.hp} ATK:${u.atk} DEF:${u.def}</span></div>`
+    ).join('');
+  } else {
+    unitsHtml = '<div class="tt-row"><span class="tt-label">  (none)</span></div>';
+  }
+
+  let bldHtml = '';
+  if (buildings.length > 0) {
+    bldHtml = buildings.map(b =>
+      `<div class="tt-row"><span class="tt-label">  🏗 ${b.type}</span></div>`
+    ).join('');
+  } else {
+    bldHtml = '<div class="tt-row"><span class="tt-label">  (none)</span></div>';
+  }
+
+  tooltip.innerHTML = `
+    <div class="tt-title" style="color:${biomeColor}">(${hex.x}, ${hex.y})</div>
+    <div class="tt-row"><span class="tt-label">Type</span><span>${tileType} ${!visible ? '(hidden)' : ''}</span></div>
+    <div class="tt-row"><span class="tt-label">Biome</span><span style="color:${biomeColor}">${biome}</span></div>
+    <div class="tt-row"><span class="tt-label">Owner</span><span class="${ownerColor}">${owner}</span></div>
+    <div class="tt-row"><span class="tt-label">Influence</span><span>${inf}</span></div>
+    <div style="margin-top:6px;color:var(--text-dim);font-size:10px">BUILDINGS (${buildings.length}/3)</div>
+    ${bldHtml}
+    <div style="margin-top:6px;color:var(--text-dim);font-size:10px">UNITS (${units.length}/5)</div>
+    ${unitsHtml}
+  `;
+
+  // Position tooltip
+  const tr = tooltip.getBoundingClientRect();
+  let tx = sx, ty = sy;
+  if (tx + 240 > window.innerWidth) tx = sx - 240;
+  if (ty + 260 > window.innerHeight) ty = sy - 260;
+  tooltip.style.left = tx + 'px';
+  tooltip.style.top = ty + 'px';
+  tooltip.style.display = 'block';
+
+  $('hoverInfo').textContent = `Hover: (${hex.x},${hex.y}) ${biome} | ${owner}`;
+}
+
+// ═══════════════════════════════════════════
+// PARSE & RENDER GAME STATE
+// ═══════════════════════════════════════════
+function parseAndRender(gameData) {
+  if (!gameData || !gameData.hexes) return;
+
+  gameState = gameData;
+  hexMap = {};
+
+  // Parse hexes
+  for (const [key, hex] of Object.entries(gameData.hexes)) {
+    hexMap[key] = hex;
+  }
+
+  // Determine player color
+  if (gameData.player && gameData.player.color) {
+    playerColor = gameData.player.color;
+  }
+
+  // Center on player's townhall or aether well
+  if (Object.keys(hexMap).length > 0 && !panX && !panY) {
+    const th = Object.values(hexMap).find(h =>
+      h.tile_type === 'TOWNHALL' && h.ownership === playerColor
+    );
+    const target = th || Object.values(hexMap).find(h => h.tile_type === 'AETHER_WELL');
+    if (target) {
+      const { px, py } = hexToPixel(parseInt(target.x), parseInt(target.y));
+      panX = container.clientWidth/2 - px + panX;
+      panY = container.clientHeight/2 - py + panY;
+    }
+  }
+
+  // Update game info bar
+  $('giTurn').textContent = `Turn: ${gameData.turn || '?'}`;
+  $('giPlayer').textContent = `Active: ${gameData.active_player || '?'}`;
+  $('giColor').textContent = `You: ${playerColor || '?'}`;
+  if (gameData.player && gameData.player.resources) {
+    const r = gameData.player.resources;
+    $('giRes').textContent = `Food:${r.food} Wood:${r.wood} Stone:${r.stone} Iron:${r.iron} Oil:${r.oil} Cry:${r.crystal}`;
+  }
+
+  $('gameId').value = gameData.game_id || '';
+  $('wsGameId').value = gameData.game_id || '';
+
+  renderMap();
+  log('🗺️ Map rendered: ' + Object.keys(hexMap).length + ' tiles', 'ok');
+}
+
+// ═══════════════════════════════════════════
+// API HELPERS
+// ═══════════════════════════════════════════
+function getBaseUrl() { return $('baseUrl').value.replace(/\/$/, ''); }
+function getHeaders() {
+  const h = { 'Content-Type': 'application/json' };
+  if (jwt) h['Authorization'] = `Bearer ${jwt}`;
+  return h;
+}
+
+async function apiCall(method, path, body = null) {
+  const url = getBaseUrl() + path;
+  const opts = { method, headers: getHeaders() };
+  if (body) opts.body = JSON.stringify(body);
+  log(`\n>>> ${method} ${url}`, 'info');
+  if (body) log(`    ${JSON.stringify(body)}`, 'info');
+  try {
+    const res = await fetch(url, opts);
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = text; }
+    const sc = res.ok ? 'ok' : 'err';
+    log(`<<< ${res.status}`, sc);
+    log(`    ${typeof data === 'string' ? data : JSON.stringify(data, null, 2)}`, sc);
+    return { ok: res.ok, status: res.status, data };
+  } catch (e) {
+    log(`<<< ERROR: ${e.message}`, 'err');
+    return { ok: false, status: 0, data: e.message };
+  }
+}
+
+function log(msg, className = 'info') {
+  const div = document.createElement('div');
+  div.className = `response-line response-${className}`;
+  div.textContent = msg;
+  $('output').appendChild(div);
+  const la = $('logArea');
+  la.scrollTop = la.scrollHeight;
+}
+function clearOutput() { $('output').innerHTML = ''; }
+
+function updateTokenDisplay() {
+  $('tokenDisplay').textContent = jwt ? jwt.substring(0, 40) + '...' : 'No token stored';
+  $('tokenDisplay').style.color = jwt ? 'var(--green)' : 'var(--text-dim)';
+}
+
+// ═══════════════════════════════════════════
+// AUTH
+// ═══════════════════════════════════════════
+async function doSignup() {
+  const res = await apiCall('POST', '/auth/signup', {
+    username: $('authUsername').value,
+    email: $('authEmail').value,
+    password: $('authPassword').value,
+  });
+  if (res.ok) log('✅ Signed up! Now log in.', 'ok');
+}
+async function doLogin() {
+  const res = await apiCall('POST', '/auth/login', {
+    email: $('authEmail').value,
+    password: $('authPassword').value,
+  });
+  if (res.ok && res.data.access_token) {
+    jwt = res.data.access_token;
+    localStorage.setItem('aetherhex_jwt', jwt);
+    updateTokenDisplay();
+    log('✅ JWT stored!', 'ok');
+  }
+}
+async function doGetMe() { await apiCall('GET', '/auth/me'); }
+
+// ═══════════════════════════════════════════
+// MATCHMAKING
+// ═══════════════════════════════════════════
+async function doJoinQueue() {
+  const res = await apiCall('POST', '/game/queue');
+  if (res.ok) {
+    if (res.data.game_id) {
+      $('gameId').value = res.data.game_id;
+      log('🎮 Matched! Loading game state...', 'ok');
+      // Auto-fetch the game
+      const gRes = await apiCall('GET', `/game/${res.data.game_id}`);
+      if (gRes.ok) parseAndRender(gRes.data);
+    }
+  }
+}
+async function doCancelQueue() { await apiCall('POST', '/game/queue/cancel'); }
+
+// ═══════════════════════════════════════════
+// GAME
+// ═══════════════════════════════════════════
+async function doGetActive() {
+  const res = await apiCall('GET', '/game/active');
+  if (res.ok && res.data.game_id) {
+    $('gameId').value = res.data.game_id;
+    parseAndRender(res.data);
+  }
+}
+async function doGetGame() {
+  const id = $('gameId').value;
+  if (!id) { log('⚠️ Enter Game ID', 'info'); return; }
+  const res = await apiCall('GET', `/game/${id}`);
+  if (res.ok) parseAndRender(res.data);
+}
+async function doSubmitAction() {
+  const id = $('gameId').value;
+  if (!id) { log('⚠️ Enter Game ID', 'info'); return; }
+  let data;
+  try { data = JSON.parse($('actionData').value); } catch {
+    log('⚠️ Invalid JSON', 'err'); return;
+  }
+  const res = await apiCall('POST', `/game/${id}/action`, {
+    action_type: $('actionType').value,
+    data: data,
+  });
+  // Re-fetch state after action
+  if (res.ok && res.data.state) {
+    parseAndRender(res.data.state);
+  } else if (res.ok) {
+    const gRes = await apiCall('GET', `/game/${id}`);
+    if (gRes.ok) parseAndRender(gRes.data);
+  }
+}
+async function doUndo() {
+  const id = $('gameId').value;
+  if (!id) { log('⚠️ Enter Game ID', 'info'); return; }
+  const res = await apiCall('POST', `/game/${id}/undo`);
+  if (res.ok && res.data.state) parseAndRender(res.data.state);
+}
+
+// ═══════════════════════════════════════════
+// WEBSOCKET
+// ═══════════════════════════════════════════
+async function doConnectWS() {
+  const gameId = $('wsGameId').value;
+  if (!gameId) { log('⚠️ Enter Game ID', 'info'); return; }
+  if (!jwt) { log('⚠️ Log in first', 'info'); return; }
+  const wsUrl = getBaseUrl().replace('http', 'ws') + `/ws/game/${gameId}`;
+  log(`🔌 ${wsUrl}`, 'info');
+  try {
+    ws = new WebSocket(wsUrl);
+    ws.onopen = () => { log('🔌 Connected, sending auth...', 'ok'); ws.send(JSON.stringify({type:'auth',token:jwt})); };
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      log(`📨 WS: ${msg.type}`, 'info');
+      if (msg.type === 'game_state' || msg.type === 'state_update') {
+        parseAndRender(msg.state || msg);
+      }
+      if (msg.type === 'timer_update') { $('giTurn').textContent = `⏱ ${msg.remaining}s`; }
+      if (msg.type === 'error') { log(`❌ ${msg.message}`, 'err'); }
+    };
+    ws.onclose = () => { log('🔌 WS closed', 'info'); setWSStatus(false); };
+    ws.onerror = () => { log('❌ WS error', 'err'); };
+    setWSStatus(true);
+  } catch (e) { log(`❌ ${e.message}`, 'err'); }
+}
+function doDisconnectWS() { if (ws) { ws.close(); ws = null; } setWSStatus(false); }
+function setWSStatus(c) {
+  $('wsDot').className = 'status-dot ' + (c ? 'connected':'disconnected');
+  $('wsStatus').textContent = 'WS: ' + (c ? 'Live':'Off');
+}
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+updateTokenDisplay();
+
+// Resize handler — re-render map when container resizes
+new ResizeObserver(() => {
+  if (Object.keys(hexMap).length > 0) renderMap();
+}).observe(container);
+
+// Initial render (shows placeholder)
+renderMap();
+</script>
+</body>
+</html>

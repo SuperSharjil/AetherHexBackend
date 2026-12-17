@@ -1,0 +1,14 @@
+fastapi[standard]
+python-dotenv
+pydantic-settings
+sqlalchemy
+psycopg2-binary
+alembic
+python-jose[cryptography]
+passlib[bcrypt]
+bcrypt>=4.0.0
+email-validator
+pytest
+pytest-asyncio
+httpx
+websockets
